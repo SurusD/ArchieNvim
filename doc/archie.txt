@@ -1,0 +1,284 @@
+*archie.txt*    Archie: a small, fast plugin manager for Neovim 0.12+  *archie*
+
+Author: you, for this config.
+License: same as Neovim (Apache-2.0).
+
+==============================================================================
+CONTENTS                                                     *archie-contents*
+
+  1. Introduction ................ |archie-intro|
+  2. Setup ....................... |archie-setup|
+  3. Plugin specs ................ |archie-spec|
+  4. Lazy loading ................ |archie-lazy|
+  5. Commands .................... |archie-commands|
+  6. Keymaps ..................... |archie-keymaps|
+  7. Manager Archie .............. |archie-manager|
+  8. Profile ..................... |archie-profile|
+  9. Update ...................... |archie-update|
+ 10. State file .................. |archie-state|
+ 11. Lua API ..................... |archie-api|
+ 12. Health check ................ |archie-health|
+
+==============================================================================
+1. INTRODUCTION                                                 *archie-intro*
+
+Archie is a thin, dependency-free layer on top of |vim.pack|. It installs
+plugins, loads them (eagerly or lazily), runs their configuration, profiles
+their startup cost, and provides a floating window manager called
+"Manager Archie" to change options and keymaps and keep those changes across
+restarts.
+
+Design goals:
+
+  - No dependencies, no startup bundle, no generated Lua.
+  - |vim.pack| does the installing, updating and lockfile work.
+  - Lazy plugins cost nothing until their trigger fires.
+  - Everything the manager changes is saved immediately and re-applied at
+    startup, after plugin configuration, so your choices win.
+
+Requirements: Neovim 0.12 or newer (|vim.pack|) and `git` on `PATH` for
+installing and updating.
+
+==============================================================================
+2. SETUP                                                       *archie-setup*
+
+Call `setup()` before adding plugins:
+
+>lua
+  require("archie").setup({
+    confirm = true,        -- ask before installing new plugins
+    apply_saved = true,    -- re-apply Manager Archie's values on start
+    store = nil,           -- state file path (see |archie-state|)
+
+    profile = {
+      enabled = true,      -- collect timings
+      sources = true,      -- attribute sourced files to plugins
+    },
+
+    ui = {
+      border = "rounded",
+      width = 0.62,        -- fractions of the editor
+      height = 0.72,
+      max_width = 110,
+      max_height = 32,
+      highlights = {},     -- e.g. { ArchieTitle = { bold = true } }
+    },
+
+    keymaps = {
+      defaults = true,     -- create <leader>a and friends
+      prefix = "<leader>a",
+    },
+  })
+<
+
+The default `lua/config/init.lua` order is:
+
+  1. `require("config.archie")` - read state, apply saved settings
+  2. `require("config.options")` - your editor defaults
+  3. `require("keymap")` - your keymaps
+  4. `require("archie").add(require("plugins"))` - install/load/configure
+
+Saved settings and keymaps are applied again at |VimEnter|, so they override
+anything set by options, keymaps or plugin configuration.
+
+==============================================================================
+3. PLUGIN SPECS                                                   *archie-spec*
+
+`require("archie").add(specs)` takes a list. A spec is a |vim.pack| spec plus
+optional Archie fields:
+
+  src            git URL (required) or a local path / file:// URL
+  name           directory name (default: last path component)
+  version        branch, tag or `vim.version.range("^1.0")`
+  lazy           boolean; implied by event/cmd/keys/ft
+  event          string|string[] autocmd events to load on
+  cmd            string|string[] commands to load on
+  keys           string|table|table[] keys to load on
+  ft             string|string[] filetypes to load for
+  dependencies   string|table[] plugins loaded first
+  opts           table passed to `config(spec, opts)`
+  config         function(spec, opts) | true | ":Ex cmd"
+  init           function(spec, opts) | ":Ex cmd" (runs immediately)
+  enabled        false skips the spec
+
+Example:
+
+>lua
+  require("archie").add({
+    {
+      src = "https://github.com/nvim-mini/mini.statusline",
+      config = function()
+        require("mini.statusline").setup()
+      end,
+    },
+    {
+      src = "https://github.com/ibhagwan/fzf-lua",
+      keys = { "<leader>ff", "<leader>fg" },
+      config = function()
+        require("fzf-lua").setup({})
+      end,
+    },
+  })
+<
+
+Passing a string is shorthand for `{ src = "..." }`:
+
+>lua
+  require("archie").add({ "https://github.com/user/plugin" })
+<
+
+`config = true` calls `require(name).setup(opts)`.
+
+==============================================================================
+4. LAZY LOADING                                                   *archie-lazy*
+
+A spec with `event`, `cmd`, `keys` or `ft` is lazy by default. Lazy plugins
+are installed but kept out of 'runtimepath' until the trigger fires, so their
+`plugin/` scripts do not run at startup.
+
+  keys   creates a placeholder mapping, loads the plugin, then replays the
+         key so the plugin's own mapping (or yours) runs.
+  cmd    creates a placeholder command with the same name, then runs it.
+  ft     filetype detection files are read ahead of time; the plugin loads
+         on the matching |FileType| event.
+  event  a one-shot autocmd; `"User Foo"` patterns are supported.
+
+Eager plugins (no trigger) are added to 'runtimepath' during startup and are
+sourced once by Neovim's normal plugin-loading pass; their `config` runs at
+|VimEnter|, after all plugin files exist. Plugins added after startup load
+and configure immediately.
+
+Use |archie-api| `load()` to force a lazy plugin to load.
+
+==============================================================================
+5. COMMANDS                                                   *archie-commands*
+
+:Archie [profile|update|settings|keymaps|manager]        *:Archie*
+        Open the Archie home menu, or the given view.
+
+:ManagerArchie [settings|keymaps]                     *:ManagerArchie*
+        Open "Manager Archie". Without an argument, its menu (Settings and
+        Keymaps) is shown.
+
+==============================================================================
+6. KEYMAPS                                                   *archie-keymaps*
+
+When `keymaps.defaults` is true:
+
+  <leader>a    :Archie (home)
+  <leader>ap   Profile
+  <leader>au   Update
+  <leader>as   Manager Archie: Settings
+  <leader>ak   Manager Archie: Keymaps
+
+Set `keymaps.defaults = false` to skip these, or change `keymaps.prefix`.
+Changes made in Manager Archie are saved and override these defaults.
+
+==============================================================================
+7. MANAGER ARCHIE                                             *archie-manager*
+
+"Manager Archie" has exactly two menus:
+
+  Settings   every registered option and vim.g variable, with a readable
+             name ("autoindent" -> "Auto Indent"), the current value and a
+             one-line description. Options are grouped (Editing, Interface,
+             Search & Replace, ...). Window- and buffer-local options are
+             applied to the current window/buffer as well as globally.
+  Keymaps    every mapping in n/x/s/o/i/l/c/t modes. Change the key, change
+             the command, reset to the original, or delete it.
+
+Keys inside a view:
+
+  j / k / arrows   move
+  <CR>             change / open the selected entry
+  q / <Esc>        back (or close)
+  g?               help
+  r                Settings: reset to Neovim's default; other views: refresh
+  a                Settings: add a vim.g variable; Keymaps: add a mapping
+  f                filter the list
+  s / R            Profile: sort by time/name, restart Neovim
+  u / d            Update: update all, delete the selected plugin
+
+Supported values: booleans toggle on <CR>; numbers and strings use an input
+prompt; entries with a `values` list open a picker. `colorscheme` is applied
+with |:colorscheme|, everything else is written with `vim.o`, `vim.wo`,
+`vim.bo` or `vim.g`.
+
+Every change is written to the state file immediately (|archie-state|), so it
+survives a restart. Use "Reset to default" to forget it.
+
+==============================================================================
+8. PROFILE                                                     *archie-profile*
+
+:Archie profile, or <leader>ap.
+
+Shows per-plugin startup cost in milliseconds: the time spent sourcing the
+plugin's files (`SourcePre`/`SourcePost`, including `after/plugin/`), the
+explicit `:packadd` time when source timing is off, and the time spent inside
+`config()`. Rows show whether a plugin is loaded and whether it is lazy.
+
+A plugin that costs a lot and is not needed at startup is a good candidate
+for `event`, `cmd`, `keys` or `ft`.
+
+==============================================================================
+9. UPDATE                                                       *archie-update*
+
+:Archie update, or <leader>au.
+
+Lists installed plugins from |vim.pack.get()|. `<CR>` updates the selected
+plugin, `u` updates all of them, `d` deletes the selected plugin from disk.
+Updates use |vim.pack.update()|: without `force` vim.pack opens a review tab
+where `:w` applies and `:q` cancels. Restart Neovim after an update to load
+the new files.
+
+==============================================================================
+10. STATE FILE                                                   *archie-state*
+
+Manager Archie saves to `stdpath("state")/archie/state.json`:
+
+  settings   vim.o values by name
+  globals    vim.g values by name (including colorscheme)
+  keymaps    overrides: { mode, lhs, canon, rhs, opts, original }
+             removed:   { mode, lhs, canon, rhs?, opts? }
+
+Override the location with `setup({ store = "/path/to/state.json" })`.
+Writes are atomic (temporary file plus rename). The file is plain JSON, so it
+can be inspected, backed up or committed.
+
+==============================================================================
+11. LUA API                                                      *archie-api*
+
+archie.setup({opts})                                       *archie.setup()*
+        Configure Archie. Safe to call more than once.
+
+archie.add({specs})                                          *archie.add()*
+        Normalize, install, order and load plugins. Returns the specs.
+
+archie.load({name})                                         *archie.load()*
+        Load one registered plugin now, even if it is lazy.
+
+archie.update({names}, {opts})                             *archie.update()*
+        Update the named plugins (all when nil). `opts.force = true` applies
+        without the review tab.
+
+archie.del({names}, {opts})                                   *archie.del()*
+        Delete plugins from disk with |vim.pack.del()|.
+
+archie.apply()                                              *archie.apply()*
+        Re-apply saved settings and keymaps (idempotent).
+
+archie.open() / archie.manager() / archie.profile()
+archie.updates() / archie.settings() / archie.keymaps()
+        Open the matching view.
+
+archie.get(name)                                              *archie.get()*
+        Plugin entry: `{ spec, path, loaded, lazy, ... }`.
+
+==============================================================================
+12. HEALTH CHECK                                             *archie-health*
+
+:checkhealth archie
+
+Checks for |vim.pack|, `git`, the plugin count and the paths in use.
+
+ vim:tw=78:ts=8:noet:ft=help:norl:

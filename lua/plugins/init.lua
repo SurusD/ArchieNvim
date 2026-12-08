@@ -1,0 +1,71 @@
+-- Plugins managed by Archie (on top of vim.pack).
+--
+-- Archie is called after your options and keymaps, so plugin configs run last.
+-- None of the examples below are enabled: remove the `--` to try one.
+--
+-- Fields you can use:
+--   src          git URL (required)             name      directory/plugin name
+--   version      branch, tag or vim.version.range("^1.0")
+--   lazy         boolean (auto-true with a trigger)
+--   event/cmd/keys/ft   lazy triggers
+--   dependencies plugins to load first
+--   opts         table passed to config(spec, opts)
+--   config       function(spec, opts) | true (= require(name).setup(opts)) | ":Ex cmd"
+--   init         function(spec, opts) | ":Ex cmd"   (runs before the plugin loads)
+--   enabled      false to skip
+--
+-- After adding a plugin, restart Neovim: vim.pack asks before installing.
+-- Then run :Archie to profile it, or :Archie update to keep it fresh.
+
+return {
+  -- A small, fast statusline. Loaded at startup, configured right away.
+  -- {
+  --   src = "https://github.com/nvim-mini/mini.statusline",
+  --   config = function()
+  --     require("mini.statusline").setup()
+  --   end,
+  -- },
+
+  -- Colorscheme with a version range: stays on 1.x.
+  -- {
+  --   src = "https://github.com/catppuccin/nvim",
+  --   name = "catppuccin",
+  --   version = vim.version.range("1"),
+  --   config = function()
+  --     require("catppuccin").setup({ flavour = "auto" })
+  --     vim.cmd.colorscheme("catppuccin")
+  --   end,
+  -- },
+
+  -- Lazy: only loaded when the mapping is used. The mapping is replayed.
+  -- {
+  --   src = "https://github.com/ibhagwan/fzf-lua",
+  --   keys = {
+  --     { "<leader>ff", desc = "Find files" },
+  --     { "<leader>fg", desc = "Live grep" },
+  --   },
+  --   config = function()
+  --     require("fzf-lua").setup({})
+  --   end,
+  -- },
+
+  -- Lazy: only for these file types.
+  -- {
+  --   src = "https://github.com/nvim-treesitter/nvim-treesitter",
+  --   ft = { "lua", "vim", "python", "rust" },
+  --   config = function()
+  --     require("nvim-treesitter.configs").setup({ highlight = { enable = true } })
+  --   end,
+  -- },
+
+  -- Lazy: on a command, with a dependency loaded first.
+  -- {
+  --   src = "https://github.com/stevearc/oil.nvim",
+  --   cmd = "Oil",
+  --   dependencies = { "https://github.com/nvim-tree/nvim-web-devicons" },
+  --   config = function(_, opts)
+  --     require("oil").setup(opts)
+  --   end,
+  --   opts = { view_options = { show_hidden = true } },
+  -- },
+}
